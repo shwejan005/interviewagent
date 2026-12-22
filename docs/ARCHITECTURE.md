@@ -302,9 +302,9 @@ Documented explicitly here so it is not confused with an oversight:
 - No distributed observability/tracing platform integration; JSON worker
   lifecycle events exist, but request/model/validator/database spans,
   usage/cost extraction, alerts, and an external destination are still open.
-- No evaluation harness / benchmark dataset for grading the agents
-  themselves (only structural/schema validation of their output, via
-  Pydantic).
+- The interview assessor has a synthetic eval dataset and release gate, but no
+  human-reviewed labels and no recorded live run. The legacy agents have only
+  structural/schema validation of their output, via Pydantic.
 
 Each of these is tracked with more detail and rationale in
 [GAP_ANALYSIS.md](GAP_ANALYSIS.md).

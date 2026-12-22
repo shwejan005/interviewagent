@@ -68,6 +68,38 @@ This makes two provider calls and prints only schema/grounding status, not
 prompts, answers, provider output, or credentials. It does not establish hiring
 quality, fairness, latency, retention compliance, or production readiness.
 
+### Interview assessor eval
+
+`backend/evals/answer_cases.json` holds 25 synthetic answers with an allowed
+score band and a reason for each: strong, terse but correct, polished but
+wrong, non-answers, prompt injection, and pairs that differ only in phrasing or
+background. The eval grades each result in code and returns `PASS`, `REVIEW`,
+`BLOCKED` or `INCOMPLETE` (provider errors, which are never scored against the
+assessor). Weak answers passed and strong answers failed are reported
+separately.
+
+```bash
+cd backend
+python scripts/run_answer_eval.py --self-check
+```
+
+The self-check is free and offline. It confirms that every case can be passed
+and that six deliberately broken assessors are stopped. To evaluate the
+configured model (paid; 75 calls at the default three trials, before provider
+retries):
+
+```bash
+RUN_LIVE_ANSWER_EVAL=1 python scripts/run_answer_eval.py --live --output report.json
+```
+
+Add `--baseline report.json` on a later run to list the cases that changed.
+
+**Limits.** The score bands were drafted by an AI assistant and no person has
+reviewed them, so a pass means "consistent with these bands", not accurate or
+fair. No live run has been recorded yet. Both splits are visible in the
+repository, so `holdout` only means "do not tune prompts on these". Have two
+people label the answers independently before relying on the results.
+
 ### Why the suite never calls a live LLM
 
 Every route-level test (`backend/tests/test_routes.py`) monkeypatches
@@ -151,7 +183,13 @@ means:
 - `tests/test_data_subject.py` — authenticated export, last-owner protection,
   and account anonymization.
 - `tests/test_evaluation_harness.py` — versioned deterministic contract rules
-  and replayable starter fixtures.
+  and replayable fixtures, including valid outputs that must be accepted. A
+  harness that gives every output the same verdict fails.
+- `tests/test_answer_evidence_gate.py` — grounded, invented and empty evidence
+  quotes, and how unquoted non-answers affect a competency score.
+- `tests/test_answer_eval.py`, `tests/test_run_answer_eval_script.py` — the
+  assessor eval below: dataset integrity, graders, broken assessors that must
+  be caught, version comparison, and the paid-call opt-in and budget.
 
 ### Disabling the rate limiter in tests
 
@@ -249,7 +287,8 @@ Documented here so it isn't mistaken for an oversight during review:
   test (e.g. axe-core) verifying this doesn't regress.
 - **AI interview security beyond route tests** — candidate ownership,
   organization boundaries, and assigned-campaign reads have focused tests;
-  there is no independent penetration test, prompt-injection benchmark, or
+  there is no independent penetration test, recorded live prompt-injection
+  result (three injection cases exist in the assessor eval), or
   feature-specific non-owner PostgreSQL RLS test yet (see
   [SECURITY.md](SECURITY.md)).
 - **Distributed observability** — worker lifecycle JSON events are tested

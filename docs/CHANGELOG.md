@@ -10,6 +10,28 @@ Entries are in **reverse chronological order** (most recent session first).
 
 ---
 
+## Session 20 — Evaluate the interview assessor's judgement
+
+- Fixed a one-sided benchmark: both contract cases were outputs that must be
+  rejected, so a harness that rejected everything scored 100%. There are now 16
+  cases covering valid and invalid output for every stage. The database seed
+  reads the same file instead of keeping its own copy.
+- Fixed a conflict in the evidence gate. The prompt tells the assessor to leave
+  the quote empty when there is nothing to cite, but the gate treated that as
+  fabricated evidence and sent the whole interview to manual review. For an
+  answer such as "No idea", which is shorter than the minimum quote, no valid
+  output existed. A low score with no quote is now accepted; an invented quote,
+  or a passing score with no quote, is still rejected.
+- Those unquoted low scores count toward the competency average. Leaving them
+  out would have raised a candidate's score for not answering.
+- Added a 25-case synthetic eval for the assessor with a release gate, baseline
+  comparison, a budget-capped opt-in live run, and an offline self-check using
+  six deliberately broken assessors. The labels are model-drafted and not
+  human-reviewed, and no live run was made because no provider credentials were
+  available. See [TESTING.md](TESTING.md).
+
+---
+
 ## Session 19 — Close AI-interview delivery and safety gaps
 
 - Added an audited, candidate-owned switch from an active voice-transcription

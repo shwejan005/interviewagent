@@ -4,6 +4,7 @@ import json
 from typing import Optional
 
 from app.config.database import USE_POSTGRES, _get_conn, _ph, _row_to_dict
+from app.evaluation.eval_cases import load_contract_cases
 
 
 def seed_rubrics() -> None:
@@ -21,14 +22,17 @@ def seed_rubrics() -> None:
             f"INSERT INTO rubric_versions (role, version, definition_json) VALUES ({p}, {p}, {p}) ON CONFLICT (role, version) DO NOTHING",
             ("backend-engineer", "backend-v1", json.dumps(definition, separators=(",", ":"))),
         )
-        cases = (
-            ("invalid-json-screening", "screening", {"raw_output": "not json"}, [{"rule_id": "contract.json_object", "passed": False}], "development"),
-            ("missing-confidence-screening", "screening", {"raw_output": '{"decision":"PASS","score":8}'}, [{"rule_id": "contract.schema", "passed": False}], "development"),
-        )
-        for case_id, stage, input_data, expected_rules, split in cases:
+        for case in load_contract_cases():
             cur.execute(
                 f"INSERT INTO benchmark_cases (case_id, stage, input_json, expected_rules_json, split, provenance) VALUES ({p}, {p}, {p}, {p}, {p}, {p}) ON CONFLICT (case_id) DO NOTHING",
-                (case_id, stage, json.dumps(input_data), json.dumps(expected_rules), split, "synthetic-contract-fixture"),
+                (
+                    case["case_id"],
+                    case["stage"],
+                    json.dumps({"raw_output": case["raw_output"]}),
+                    json.dumps(case["expected_rules"]),
+                    "development",
+                    "synthetic-contract-fixture",
+                ),
             )
 
 

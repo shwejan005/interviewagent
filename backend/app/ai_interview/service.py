@@ -324,6 +324,18 @@ def _quote_is_grounded(assessment: AnswerAssessment, answer: str) -> bool:
     return bool(quote) and quote in answer
 
 
+def _evidence_is_acceptable(assessment: AnswerAssessment, answer: str, threshold: float) -> bool:
+    """Accept a grounded quote, or no quote at all when the score claims nothing.
+
+    The assessor is told to leave the quote empty when an answer has nothing to
+    cite. "No idea" is even shorter than the shortest allowed quote. An invented
+    quote, or a passing score without a quote, is still rejected.
+    """
+    if not assessment.evidence_quote.strip():
+        return assessment.score < threshold
+    return _quote_is_grounded(assessment, answer)
+
+
 async def run_application_screening(interview_id: int) -> None:
     run = await _db(interview_db.get_internal_by_id, interview_id)
     if _screening_already_resolved(run):
@@ -506,7 +518,7 @@ async def assess_application_answer(interview_id: int, turn_id: int) -> None:
         await _db(interview_db.mark_job_failure, interview_id, "ANSWER_INVALID_OUTPUT", str(exc))
         raise
 
-    if not _quote_is_grounded(assessment, context["answer_text"]):
+    if not _evidence_is_acceptable(assessment, context["answer_text"], float(policy.get("pass_threshold", 6.0))):
         error = AgentOutputError(
             "Interview assessor did not provide an exact evidence quote from the submitted answer.",
             raw,
@@ -522,21 +534,28 @@ async def assess_application_answer(interview_id: int, turn_id: int) -> None:
     )
 
 
+def _quote_label(assessment: dict) -> str:
+    quote = assessment.get("evidence_quote")
+    return f"“{quote}”" if quote else "No quotable evidence"
+
+
 def _build_competency_scores(policy: dict, turns: list[dict]) -> list[dict]:
     rows = []
     for competency in policy.get("competencies", []):
         key = competency.get("key", "")
-        evidence_turns = [
+        # Turns without a quote are low-scored non-answers (see _evidence_is_acceptable).
+        # They stay in the average: dropping them would reward not answering.
+        assessed_turns = [
             turn for turn in turns
             if turn.get("competency_key") == key
             and turn.get("state") == "ASSESSED"
-            and turn.get("assessment", {}).get("evidence_quote")
+            and turn.get("assessment")
         ]
-        scores = [float(turn["assessment"]["score"]) for turn in evidence_turns]
+        scores = [float(turn["assessment"]["score"]) for turn in assessed_turns]
         evidence = "\n".join(
-            f"[{turn['phase'].title()} · level {turn['difficulty']}] “{turn['assessment']['evidence_quote']}” — "
+            f"[{turn['phase'].title()} · level {turn['difficulty']}] {_quote_label(turn['assessment'])} — "
             f"{turn['assessment']['summary']}"
-            for turn in evidence_turns
+            for turn in assessed_turns
         )
         rows.append({
             "key": key,
