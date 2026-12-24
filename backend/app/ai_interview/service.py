@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import unicodedata
 import logging
 import re
 from typing import Any
@@ -319,9 +320,23 @@ def _validate_question_phase(
         seen.add(folded)
 
 
+_PUNCTUATION_FOLD = str.maketrans({
+    "\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"',
+    "\u2013": "-", "\u2014": "-", "\u2212": "-",
+})
+
+
+def _fold_for_quote_match(text: str) -> str:
+    """Fold typography and whitespace that models routinely alter when quoting.
+
+    Case and wording are kept, so a paraphrase or invented quote still fails.
+    """
+    return " ".join(unicodedata.normalize("NFKC", text or "").translate(_PUNCTUATION_FOLD).split())
+
+
 def _quote_is_grounded(assessment: AnswerAssessment, answer: str) -> bool:
-    quote = assessment.evidence_quote.strip()
-    return bool(quote) and quote in answer
+    quote = _fold_for_quote_match(assessment.evidence_quote)
+    return bool(quote) and quote in _fold_for_quote_match(answer)
 
 
 def _evidence_is_acceptable(assessment: AnswerAssessment, answer: str, threshold: float) -> bool:

@@ -78,3 +78,14 @@ def test_non_answer_is_recorded_instead_of_sending_the_interview_to_review(monke
 
     assert failures == []
     assert applied[0][2]["score"] == 0
+
+
+def test_quote_survives_typography_and_whitespace_changes():
+    answer = "We didn\u2019t page anyone \u2014 the alert\nwas   routed to the dead-letter queue."
+    quote = "didn't page anyone - the alert was routed"
+    assert _evidence_is_acceptable(_assessment(8, quote), answer, 6.0)
+
+
+def test_paraphrase_or_case_change_is_still_rejected():
+    assert not _evidence_is_acceptable(_assessment(8, "Bounded Retry With Jitter"), ANSWER, 6.0)
+    assert not _evidence_is_acceptable(_assessment(8, "added retries with jitter"), ANSWER, 6.0)
