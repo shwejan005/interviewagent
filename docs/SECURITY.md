@@ -79,7 +79,7 @@ What is still missing is listed under "Explicitly open gaps" below.
 | Q02 | No agreed/versioned scoring rubric; vague `culture_fit` inference | **Unchanged / open.** | `state.AVAILABLE_ROLES` is still a flat string list, not a versioned rubric. `tasks.py`'s `BEHAVIORAL_SCHEMA` still includes a `culture_fit` score. |
 | Q03 | Confidence is not calibrated; landing page overclaimed calibration | **Partially addressed.** | `models.py` requires every verdict to include `confidence` explicitly (Pydantic `Field(...)`, no default) — an agent can no longer silently omit it and get a fabricated `0.8`. It is still a **self-reported, uncalibrated** value, not a measured probability of correctness. No calibration dataset/procedure exists. |
 | Q04 | Overall scoring double-counted the recommendation's own synthesized score | **Fixed** | `routes.py`'s `/final-decision` handler averages only rounds 1–3's scores, explicitly excluding round 4 (see code comment and [API_REFERENCE.md](API_REFERENCE.md)). |
-| Q05 | No system evaluation harness (benchmark cases, human labeling, grader validation, release gates) | **Unchanged / open.** | Not implemented. This remains the single largest gap versus `PRODUCTION_ROADMAP.md` — see [GAP_ANALYSIS.md](GAP_ANALYSIS.md) P3. |
+| Q05 | No system evaluation harness (benchmark cases, human labeling, grader validation, release gates) | **Partially addressed.** | The interview assessor has a synthetic eval, a self-check against broken assessors, and a release gate (see [TESTING.md](TESTING.md)). Human labels and a recorded live run are still missing, and the legacy pipeline has contract checks only. This remains the single largest gap versus `PRODUCTION_ROADMAP.md` — see [GAP_ANALYSIS.md](GAP_ANALYSIS.md) P3. |
 | Q06 | Prompt injection / evidence laundering (resumes/answers/prior outputs interpolated as untrusted text into prompts) | **Unchanged / open.** | `tasks.py` still interpolates resume/answer/prior-verdict text directly into task descriptions with no sanitization or injection defenses. No adversarial test exists. |
 | Q07 | Logs/records are not an immutable audit system; internal exception text was returned to clients; README overclaimed "immutable audit trail" | **Partially fixed.** | `main.py`'s global exception handler now returns a generic message to the client for any unhandled exception and logs the real one server-side only (fixes the info-disclosure half of this finding). Verdict records are still not a tamper-evident/append-only audit log — a `DELETE`/`UPDATE` against `agent_verdicts` is not prevented or detected at the database level. |
 
@@ -131,11 +131,13 @@ environment:
    per-tenant or global LLM spend cap exists; the rate limiter only bounds
    *request count*, not cost. The in-memory limiter is also single-process
    only — multiple workers each enforce an independent limit.
-4. **A real evaluation/grading harness for the agents themselves** (Q05
-   above) — unimplemented.
+4. **Human-labelled evaluation of the agents themselves** (Q05 above) — the
+   interview assessor eval exists, but its labels are unreviewed and no live
+   run has been recorded.
 5. **Prompt-injection defenses** (Q06) — candidate resume/answer content is
    still untrusted prompt input. There is no established sanitization or
-   defense strategy and no adversarial test suite. Exact evidence-quote
+   defense strategy. The assessor eval has three injection cases, not yet run
+   against a live model. Exact evidence-quote
    validation prevents some fabricated citations but does not neutralize
    instructions embedded in candidate content.
 6. **Audit anchoring** — the hash chain detects edits and deletions, but a

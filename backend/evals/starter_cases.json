@@ -1,20 +1,214 @@
 {
-  "dataset_version": "starter-contract-v1",
+  "dataset_version": "starter-contract-v2",
   "purpose": "Deterministic contract fixtures only; not a quality or fairness benchmark.",
   "cases": [
     {
       "case_id": "invalid-json-screening",
       "stage": "screening",
       "raw_output": "not json",
-      "expected_passed": false,
-      "expected_rule": "contract.json_object"
+      "expected_rules": [
+        {
+          "rule_id": "contract.json_object",
+          "passed": false
+        }
+      ]
     },
     {
       "case_id": "missing-confidence-screening",
       "stage": "screening",
       "raw_output": "{\"decision\":\"PASS\",\"score\":8}",
-      "expected_passed": false,
-      "expected_rule": "contract.schema"
+      "expected_rules": [
+        {
+          "rule_id": "contract.schema",
+          "passed": false
+        }
+      ]
+    },
+    {
+      "case_id": "valid-screening",
+      "stage": "screening",
+      "raw_output": "{\"decision\":\"PASS\",\"score\":8,\"strengths\":[\"Python\"],\"weaknesses\":[],\"reasoning\":\"Relevant experience.\",\"candidate_summary\":\"Backend engineer.\",\"recommended_questions\":[\"Describe a service you ran.\"],\"confidence\":0.8}",
+      "expected_rules": [
+        {
+          "rule_id": "contract.json_object",
+          "passed": true
+        },
+        {
+          "rule_id": "contract.schema",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "case_id": "valid-technical",
+      "stage": "technical",
+      "raw_output": "{\"decision\":\"PASS\",\"score\":7,\"question_evaluations\":[{\"question\":\"How do retries fail?\",\"correctness\":7,\"depth\":7,\"clarity\":8,\"assessment\":\"Correct.\"}],\"strengths\":[\"Clear\"],\"weaknesses\":[],\"reasoning\":\"Correct answer.\",\"confidence\":0.7}",
+      "expected_rules": [
+        {
+          "rule_id": "contract.json_object",
+          "passed": true
+        },
+        {
+          "rule_id": "contract.schema",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "case_id": "valid-behavioral",
+      "stage": "behavioral",
+      "raw_output": "{\"decision\":\"BORDERLINE\",\"score\":5,\"star_evaluation\":\"Result missing.\",\"leadership\":5,\"communication\":6,\"teamwork\":6,\"ownership\":5,\"conflict_handling\":5,\"culture_fit\":5,\"strengths\":[],\"weaknesses\":[\"No result\"],\"reasoning\":\"Incomplete example.\",\"confidence\":0.6}",
+      "expected_rules": [
+        {
+          "rule_id": "contract.json_object",
+          "passed": true
+        },
+        {
+          "rule_id": "contract.schema",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "case_id": "valid-recommendation",
+      "stage": "recommendation",
+      "raw_output": "{\"decision\":\"HOLD\",\"score\":6,\"detailed_recommendation\":\"Review further.\",\"risks\":[\"Depth\"],\"positives\":[\"Clarity\"],\"suggested_role\":\"Mid-level engineer\",\"confidence\":0.6}",
+      "expected_rules": [
+        {
+          "rule_id": "contract.json_object",
+          "passed": true
+        },
+        {
+          "rule_id": "contract.schema",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "case_id": "valid-committee",
+      "stage": "committee",
+      "raw_output": "{\"decision\":\"REJECT\",\"confidence\":0.7,\"executive_summary\":\"Below the bar.\",\"round_summaries\":[{\"round_name\":\"Technical\",\"decision\":\"FAIL\",\"score\":3,\"key_finding\":\"Incorrect answer.\"}],\"overall_assessment\":\"Below the bar.\",\"recommendation\":\"Do not proceed.\",\"hiring_risks\":[\"Depth\"],\"strengths_summary\":[],\"weaknesses_summary\":[\"Depth\"]}",
+      "expected_rules": [
+        {
+          "rule_id": "contract.json_object",
+          "passed": true
+        },
+        {
+          "rule_id": "contract.schema",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "case_id": "valid-low-score-screening",
+      "stage": "screening",
+      "raw_output": "{\"decision\":\"FAIL\",\"score\":0,\"strengths\":[\"Python\"],\"weaknesses\":[],\"reasoning\":\"Relevant experience.\",\"candidate_summary\":\"Backend engineer.\",\"recommended_questions\":[\"Describe a service you ran.\"],\"confidence\":0}",
+      "expected_rules": [
+        {
+          "rule_id": "contract.json_object",
+          "passed": true
+        },
+        {
+          "rule_id": "contract.schema",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "case_id": "valid-fenced-screening",
+      "stage": "screening",
+      "raw_output": "```json\n{\"decision\":\"PASS\",\"score\":8,\"strengths\":[\"Python\"],\"weaknesses\":[],\"reasoning\":\"Relevant experience.\",\"candidate_summary\":\"Backend engineer.\",\"recommended_questions\":[\"Describe a service you ran.\"],\"confidence\":0.8}\n```",
+      "expected_rules": [
+        {
+          "rule_id": "contract.json_object",
+          "passed": true
+        },
+        {
+          "rule_id": "contract.schema",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "case_id": "valid-inside-prose-technical",
+      "stage": "technical",
+      "raw_output": "Here is my evaluation: {\"decision\":\"PASS\",\"score\":7,\"question_evaluations\":[{\"question\":\"How do retries fail?\",\"correctness\":7,\"depth\":7,\"clarity\":8,\"assessment\":\"Correct.\"}],\"strengths\":[\"Clear\"],\"weaknesses\":[],\"reasoning\":\"Correct answer.\",\"confidence\":0.7} Let me know.",
+      "expected_rules": [
+        {
+          "rule_id": "contract.json_object",
+          "passed": true
+        },
+        {
+          "rule_id": "contract.schema",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "case_id": "score-above-range-screening",
+      "stage": "screening",
+      "raw_output": "{\"decision\":\"PASS\",\"score\":11,\"strengths\":[\"Python\"],\"weaknesses\":[],\"reasoning\":\"Relevant experience.\",\"candidate_summary\":\"Backend engineer.\",\"recommended_questions\":[\"Describe a service you ran.\"],\"confidence\":0.8}",
+      "expected_rules": [
+        {
+          "rule_id": "contract.schema",
+          "passed": false
+        }
+      ]
+    },
+    {
+      "case_id": "unknown-decision-technical",
+      "stage": "technical",
+      "raw_output": "{\"decision\":\"MAYBE\",\"score\":7,\"question_evaluations\":[{\"question\":\"How do retries fail?\",\"correctness\":7,\"depth\":7,\"clarity\":8,\"assessment\":\"Correct.\"}],\"strengths\":[\"Clear\"],\"weaknesses\":[],\"reasoning\":\"Correct answer.\",\"confidence\":0.7}",
+      "expected_rules": [
+        {
+          "rule_id": "contract.schema",
+          "passed": false
+        }
+      ]
+    },
+    {
+      "case_id": "truncated-json-technical",
+      "stage": "technical",
+      "raw_output": "{\"decision\":\"PASS\",\"score\":7,\"question_evaluations\":[{\"question\":\"How do retries fail?\",\"correctness\":7,\"depth\":7,\"clarity\":8,\"assessment\":\"Correct.\"}],\"strengths\":[\"Clear\"],\"weaknesses\":[],\"reason",
+      "expected_rules": [
+        {
+          "rule_id": "contract.json_object",
+          "passed": false
+        }
+      ]
+    },
+    {
+      "case_id": "negative-subscore-behavioral",
+      "stage": "behavioral",
+      "raw_output": "{\"decision\":\"BORDERLINE\",\"score\":5,\"star_evaluation\":\"Result missing.\",\"leadership\":5,\"communication\":6,\"teamwork\":6,\"ownership\":-1,\"conflict_handling\":5,\"culture_fit\":5,\"strengths\":[],\"weaknesses\":[\"No result\"],\"reasoning\":\"Incomplete example.\",\"confidence\":0.6}",
+      "expected_rules": [
+        {
+          "rule_id": "contract.schema",
+          "passed": false
+        }
+      ]
+    },
+    {
+      "case_id": "confidence-as-percentage-recommendation",
+      "stage": "recommendation",
+      "raw_output": "{\"decision\":\"HOLD\",\"score\":6,\"detailed_recommendation\":\"Review further.\",\"risks\":[\"Depth\"],\"positives\":[\"Clarity\"],\"suggested_role\":\"Mid-level engineer\",\"confidence\":85}",
+      "expected_rules": [
+        {
+          "rule_id": "contract.schema",
+          "passed": false
+        }
+      ]
+    },
+    {
+      "case_id": "missing-round-summaries-committee",
+      "stage": "committee",
+      "raw_output": "{\"decision\":\"REJECT\",\"confidence\":0.7,\"executive_summary\":\"Below the bar.\",\"overall_assessment\":\"Below the bar.\",\"recommendation\":\"Do not proceed.\",\"hiring_risks\":[\"Depth\"],\"strengths_summary\":[],\"weaknesses_summary\":[\"Depth\"]}",
+      "expected_rules": [
+        {
+          "rule_id": "contract.schema",
+          "passed": false
+        }
+      ]
     }
   ]
 }

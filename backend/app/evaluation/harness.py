@@ -15,6 +15,7 @@ from app.evaluation.dto import (
     ScreeningVerdict,
     TechnicalVerdict,
 )
+from app.evaluation.eval_cases import load_contract_cases  # noqa: F401 - re-exported for replay callers
 from app.evaluation.runner import AgentOutputError, _parse_json_output, _validate_verdict
 
 HARNESS_VERSION = "contract-v1"
@@ -84,6 +85,19 @@ def evaluate_stage_output(stage: str, raw_output: str) -> dict[str, Any]:
             "Confidence is within 0-1." if 0 <= confidence <= 1 else "Confidence is outside 0-1.",
         ))
     return _report(stage, rules)
+
+
+def replay_contract_case(case: dict) -> tuple[bool, dict[str, Any]]:
+    """Return whether the harness gave this case the verdict it should have.
+
+    Cases that must be accepted matter as much as cases that must be rejected:
+    without them, a harness that rejects everything scores 100%.
+    """
+    report = evaluate_stage_output(case["stage"], case["raw_output"])
+    observed = {rule["rule_id"]: rule["passed"] for rule in report["rules"]}
+    expected = {rule["rule_id"]: rule["passed"] for rule in case["expected_rules"]}
+    rules_match = all(observed.get(rule_id) == passed for rule_id, passed in expected.items())
+    return rules_match and report["passed"] == all(expected.values()), report
 
 
 def _report(stage: str, rules: list[RuleResult]) -> dict[str, Any]:
