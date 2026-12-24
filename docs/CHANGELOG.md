@@ -10,6 +10,18 @@ Entries are in **reverse chronological order** (most recent session first).
 
 ---
 
+## Abandoned AI interviews now expire (2026-12-24)
+
+- **Before:** only an unstarted invitation expired. A candidate who started the
+  interview and walked away left it `INTERVIEW_IN_PROGRESS` forever, with the
+  application stuck in the AI interview stage and no recruiter task.
+- **Now:** starting an interview queues an idle check (`idle_expiry_days` in the
+  posting's interview settings, default 7, clamped 1-30). If no progress was made
+  in that window the run becomes `EXPIRED`, the application moves to
+  `PENDING_REVIEW`, and recruiters are notified. A candidate who was active gets
+  another check for the time left. Answers already given are kept, so a re-invite
+  resumes the interview. Runs that are answering or reporting are never expired.
+
 ## Session 19 — Close AI-interview delivery and safety gaps
 
 - Added an audited, candidate-owned switch from an active voice-transcription

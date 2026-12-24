@@ -755,8 +755,8 @@ def start_interview(
             conn.execute(_SQLITE_BEGIN_IMMEDIATE)
         lock = _POSTGRES_FOR_UPDATE if USE_POSTGRES else ""
         cur.execute(
-            f"SELECT ai.id, ai.status, ai.modality, ai.consent_version, ai.invitation_expires_at, "
-            f"a.withdrawn_at, a.current_stage "
+            f"SELECT ai.id, ai.org_id, ai.status, ai.modality, ai.consent_version, ai.invitation_expires_at, "
+            f"ai.policy_snapshot_json, ai.reinvite_count, a.withdrawn_at, a.current_stage "
             f"FROM application_ai_interviews ai JOIN applications a ON a.id = ai.application_id "
             f"WHERE ai.application_id = {p} AND ai.candidate_user_id = {p} "
             f"ORDER BY ai.attempt_no DESC LIMIT 1{lock}",
@@ -784,6 +784,9 @@ def start_interview(
                 f"updated_at = {_now_sql()} WHERE status = 'PENDING' AND substr(idempotency_key, 1, {p}) = {p}",
                 (len(job_prefix), job_prefix),
             )
+        if started:
+            policy = _json(run.get("policy_snapshot_json"), {})
+            _queue_idle_expiry_job(cur, application_id, int(run["id"]), int(run["org_id"]), policy, int(run.get("reinvite_count") or 0))
         return {"status": "INTERVIEW_IN_PROGRESS", "started": started}
 
 
@@ -1423,6 +1426,78 @@ def record_invitation_reminder(interview_id: int, reminder_number: int, invitati
         if cur.rowcount != 1:
             return None
         return row
+
+
+def _idle_window_seconds(policy: dict) -> int:
+    days = int((policy.get("interview_settings") or {}).get("idle_expiry_days", 7))
+    return max(1, min(30, days)) * 24 * 60 * 60
+
+
+def _queue_idle_expiry_job(
+    cur, application_id: int, interview_id: int, org_id: int, policy: dict, invitation_round: int, check: int = 0, delay_seconds: Optional[float] = None
+) -> None:
+    """Queue a check that expires an interview the candidate started and then abandoned."""
+    _enqueue_job(
+        cur,
+        "application_ai_interview_idle_expiry",
+        {"application_id": application_id, "interview_id": interview_id, "org_id": org_id, "invitation_round": invitation_round, "check": check},
+        f"application-ai-idle-expiry:{application_id}:{interview_id}:{invitation_round}:{check}",
+        f"org:{org_id}",
+        delay_seconds=_idle_window_seconds(policy) if delay_seconds is None else delay_seconds,
+    )
+
+
+def expire_idle_interview(interview_id: int, invitation_round: int, check: int = 0) -> Optional[dict]:
+    """Expire a started interview with no progress for the idle window.
+
+    Returns None when nothing applies (already finished, answering, or a newer
+    round). Otherwise returns ``{"expired": bool}``; when the candidate was
+    active since the last check, another check is queued for the time left.
+    Answers already given are kept, so a re-invite resumes the interview.
+    """
+    p = _ph()
+    with _get_conn() as (conn, cur):
+        if not USE_POSTGRES:
+            conn.execute(_SQLITE_BEGIN_IMMEDIATE)
+        lock = _POSTGRES_FOR_UPDATE if USE_POSTGRES else ""
+        cur.execute(
+            f"SELECT ai.application_id, ai.org_id, ai.status, ai.reinvite_count, ai.updated_at, ai.policy_snapshot_json, "
+            f"a.current_stage, a.withdrawn_at FROM application_ai_interviews ai "
+            f"JOIN applications a ON a.id = ai.application_id WHERE ai.id = {p}{lock}",
+            (interview_id,),
+        )
+        run = _row_to_dict(cur.fetchone())
+        if run is None or run["status"] != "INTERVIEW_IN_PROGRESS" or int(run.get("reinvite_count") or 0) != invitation_round:
+            return None
+        if run.get("withdrawn_at") or run["current_stage"] != str(ApplicationStage.AI_INTERVIEW):
+            return None
+        policy = _json(run.get("policy_snapshot_json"), {})
+        window = _idle_window_seconds(policy)
+        touched = run["updated_at"]
+        touched_at = touched if isinstance(touched, datetime) else datetime.fromisoformat(str(touched).replace("Z", _UTC_SUFFIX))
+        if touched_at.tzinfo is None:
+            touched_at = touched_at.replace(tzinfo=timezone.utc)
+        remaining = window - (datetime.now(timezone.utc) - touched_at).total_seconds()
+        if remaining > 0:
+            _queue_idle_expiry_job(
+                cur, int(run["application_id"]), interview_id, int(run["org_id"]), policy, invitation_round, check + 1, remaining + 1
+            )
+            return {"expired": False, "application_id": int(run["application_id"]), "org_id": int(run["org_id"])}
+        cur.execute(
+            f"UPDATE application_ai_interviews SET status = 'EXPIRED', updated_at = {_now_sql()} "
+            f"WHERE id = {p} AND status = 'INTERVIEW_IN_PROGRESS'",
+            (interview_id,),
+        )
+        if cur.rowcount != 1:
+            return None
+        _stage_change(
+            cur,
+            int(run["application_id"]),
+            int(run["org_id"]),
+            str(ApplicationStage.PENDING_REVIEW),
+            "AI interview was started but not completed within the idle window; recruiter follow-up is required.",
+        )
+        return {"expired": True, "application_id": int(run["application_id"]), "org_id": int(run["org_id"])}
 
 
 def expire_invitation(interview_id: int, invitation_round: int) -> bool:
