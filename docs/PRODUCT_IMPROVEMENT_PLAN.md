@@ -39,7 +39,7 @@ Gaps found by reading the flows (verified by search; none of these exist today):
 | G8 | Interview expiry and reminders: unique-active index exists but nothing expires an idle `INTERVIEW_READY` or `IN_PROGRESS` run. | Schema has `EXPIRED`; no worker job sets it. |
 | G9 | Recruiter has evidence review per application but no bulk triage queue, no SLA indicators, no exception queue across a posting. | Review is per application. |
 | G10 | Posting policy changes are not versioned in the recruiter UI; candidates in flight are pinned but recruiters cannot see which version a candidate was assessed under. | Pinned policy snapshot exists in repository; not surfaced. |
-| G11 | Quality program is partial: no rubric calibration set, prompt-injection suite, fairness/adverse-impact check, or live-provider gated evaluation. | Evaluation harness exists but is narrow. |
+| G11 | Quality program is partial: no rubric calibration set, prompt-injection suite, fairness/adverse-impact check, or live-provider gated evaluation. | An assessor eval covers score bands, injection and counterfactual pairs, with an opt-in live run. Its labels are not human-reviewed and no live run is recorded. |
 | G12 | Operational gaps: in-memory rate limiting, no per-tenant job caps, no provider spend budget, no runbooks or dashboards. | [backend/tests/test_rate_limit.py](../backend/tests/test_rate_limit.py) covers in-memory only. |
 | G13 | Accessibility not audited (live regions beyond the loading skeleton, focus management in modals, keyboard flows). | One `aria-live` use found. |
 | G14 | PRODUCT_BLUEPRINT status is stale relative to the implementation. | Docs review. |
