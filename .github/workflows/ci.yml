@@ -104,7 +104,8 @@ jobs:
 
   frontend-e2e:
     name: Frontend browser recovery
-    runs-on: ubuntu-latest
+    # Playwright does not support chromium on ubuntu-latest (now 26.04) yet.
+    runs-on: ubuntu-24.04
     defaults:
       run:
         working-directory: frontend
