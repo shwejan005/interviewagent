@@ -46,6 +46,7 @@ APPLICATION_INTERVIEW_REPORT_JOB = "application_interview_report"
 APPLICATION_INTERVIEW_READY_NOTIFICATION_JOB = "application_interview_ready_notification"
 APPLICATION_AI_INVITATION_REMINDER_JOB = "application_ai_interview_invitation_reminder"
 APPLICATION_AI_INVITATION_EXPIRY_JOB = "application_ai_interview_invitation_expiry"
+APPLICATION_AI_IDLE_EXPIRY_JOB = "application_ai_interview_idle_expiry"
 HUMAN_INTERVIEW_SCHEDULED_NOTIFICATION_JOB = "human_interview_scheduled_notification"
 APPLICATION_INTERVIEW_REPORT_READY_NOTIFICATION_JOB = "application_interview_report_ready_notification"
 APPLICATION_AI_INTERVIEW_DAILY_DIGEST_JOB = "application_ai_interview_daily_digest"
@@ -150,12 +151,30 @@ async def _handle_ai_interview_invitation_reminder(payload: dict) -> None:
 
 
 async def _handle_ai_interview_invitation_expiry(payload: dict) -> None:
+    await _expire_and_notify(
+        payload,
+        lambda: ai_interview_db.expire_invitation(int(payload["interview_id"]), int(payload.get("invitation_round", 0))),
+        "AI interview invitation expired",
+        "expired without a start",
+        "ai-interview-invitation-expired",
+    )
+
+
+async def _handle_ai_interview_idle_expiry(payload: dict) -> None:
+    await _expire_and_notify(
+        payload,
+        lambda: bool((ai_interview_db.expire_idle_interview(
+            int(payload["interview_id"]), int(payload.get("invitation_round", 0)), int(payload.get("check", 0))
+        ) or {}).get("expired")),
+        "AI interview was abandoned",
+        "was started but not finished and has expired; answers already given are kept",
+        "ai-interview-idle-expired",
+    )
+
+
+async def _expire_and_notify(payload: dict, expire_call, title: str, reason: str, dedupe_prefix: str) -> None:
     async def expire() -> None:
-        changed = await asyncio.to_thread(
-            ai_interview_db.expire_invitation,
-            int(payload["interview_id"]),
-            int(payload.get("invitation_round", 0)),
-        )
+        changed = await asyncio.to_thread(expire_call)
         if not changed:
             return
         application = await asyncio.to_thread(
@@ -172,12 +191,12 @@ async def _handle_ai_interview_invitation_expiry(payload: dict) -> None:
                 notification_db.create_notification,
                 int(member["user_id"]),
                 "AI_INTERVIEW_EXPIRED",
-                "AI interview invitation expired",
-                f"The candidate's AI interview invitation for {payload.get('role', 'this role')} expired without a start. Review or re-invite them.",
+                title,
+                f"The candidate's AI interview for {payload.get('role', 'this role')} {reason}. Review or re-invite them.",
                 href=f"/org/postings/{int(application['posting_id'])}" if application else "/org",
                 org_id=int(payload["org_id"]),
                 application_id=int(payload["application_id"]),
-                dedupe_key=f"ai-interview-invitation-expired:{payload['interview_id']}:{payload.get('invitation_round', 0)}:{member['user_id']}",
+                dedupe_key=f"{dedupe_prefix}:{payload['interview_id']}:{payload.get('invitation_round', 0)}:{member['user_id']}",
             )
 
     await _with_org_context(payload, expire)
@@ -304,6 +323,7 @@ DEFAULT_HANDLERS: Mapping[str, JobHandler] = {
     APPLICATION_INTERVIEW_READY_NOTIFICATION_JOB: _handle_application_interview_ready_notification,
     APPLICATION_AI_INVITATION_REMINDER_JOB: _handle_ai_interview_invitation_reminder,
     APPLICATION_AI_INVITATION_EXPIRY_JOB: _handle_ai_interview_invitation_expiry,
+    APPLICATION_AI_IDLE_EXPIRY_JOB: _handle_ai_interview_idle_expiry,
     HUMAN_INTERVIEW_SCHEDULED_NOTIFICATION_JOB: _handle_human_interview_scheduled_notification,
     APPLICATION_INTERVIEW_REPORT_READY_NOTIFICATION_JOB: _handle_application_interview_report_ready_notification,
     APPLICATION_AI_INTERVIEW_DAILY_DIGEST_JOB: _handle_application_ai_interview_daily_digest,

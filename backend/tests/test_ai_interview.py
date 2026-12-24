@@ -524,6 +524,9 @@ def test_clear_screen_pass_creates_ready_candidate_interview_and_human_review_re
     assert started.json()["modality"] == "VOICE"
     question = started.json()["current_question"]
     assert question["question_text"].startswith("Technical core one")
+    assert isolated_db.get_job_by_idempotency_key(
+        f"application-ai-idle-expiry:{application_id}:{screening_job['payload']['interview_id']}:0:0"
+    ) is not None
 
     draft_text = "I am outlining a resilient design before submitting my answer."
     saved_draft = client.put(
@@ -948,3 +951,70 @@ def test_apply_requires_resume_or_a_minimal_manual_profile(client, ai_recruiter)
     client.put("/me/profile/skills", json={"skills": [{"skill": "Python"}]}, headers=_auth(token))
     accepted = client.post(f"/jobs/{posting['id']}/apply", json={}, headers=_auth(token))
     assert accepted.status_code == 201, accepted.text
+
+
+def _in_progress_run(client, ai_recruiter, ai_candidate):
+    posting = _make_posting(client, ai_recruiter)
+    application_id = client.post(
+        f"/jobs/{posting['id']}/apply", json={}, headers=_auth(ai_candidate["token"])
+    ).json()["application_id"]
+    run = interview_db.get_internal(application_id)
+    org_id = ai_recruiter["org_id"]
+    for stage in (hdb.ApplicationStage.SCREENING, hdb.ApplicationStage.AI_INTERVIEW):
+        hdb.transition_application(application_id, org_id, str(stage), None, "Test setup", True)
+    return application_id, run["id"], org_id
+
+
+def _set_run(run_id, status, days_idle):
+    p = db._ph()
+    with db._get_conn() as (conn, cur):
+        cur.execute(
+            f"UPDATE application_ai_interviews SET status = {p}, reinvite_count = 0, "
+            f"updated_at = datetime('now', {p}) WHERE id = {p}",
+            (status, f"-{days_idle} days", run_id),
+        )
+
+
+def test_abandoned_started_interview_expires_for_review_and_can_be_reinvited(
+    client, isolated_db, ai_recruiter, ai_candidate
+):
+    application_id, run_id, org_id = _in_progress_run(client, ai_recruiter, ai_candidate)
+    _set_run(run_id, "INTERVIEW_IN_PROGRESS", 8)
+
+    assert interview_db.expire_idle_interview(run_id, 0)["expired"] is True
+    assert hdb.get_application(application_id, org_id)["current_stage"] == "PENDING_REVIEW"
+    assert interview_db.get_internal(application_id)["status"] == "EXPIRED"
+    assert interview_db.expire_idle_interview(run_id, 0) is None  # nothing left to expire
+
+    reinvited = client.post(
+        f"/orgs/{org_id}/applications/{application_id}/ai-interview/reinvite",
+        json={"reason": "The candidate asked to finish the interview."},
+        headers=_auth(ai_recruiter["token"], org_id),
+    )
+    assert reinvited.status_code == 200, reinvited.text
+
+
+def test_recently_active_interview_is_not_expired_and_is_checked_again(
+    client, isolated_db, ai_recruiter, ai_candidate
+):
+    application_id, run_id, org_id = _in_progress_run(client, ai_recruiter, ai_candidate)
+    _set_run(run_id, "INTERVIEW_IN_PROGRESS", 2)
+
+    assert interview_db.expire_idle_interview(run_id, 0)["expired"] is False
+    assert interview_db.get_internal(application_id)["status"] == "INTERVIEW_IN_PROGRESS"
+    p = db._ph()
+    with db._get_conn() as (conn, cur):
+        cur.execute(f"SELECT id FROM background_jobs WHERE idempotency_key = {p}",
+                    (f"application-ai-idle-expiry:{application_id}:{run_id}:0:1",))
+        assert cur.fetchone() is not None
+
+
+def test_interview_that_is_not_in_progress_is_never_idle_expired(
+    client, isolated_db, ai_recruiter, ai_candidate
+):
+    application_id, run_id, org_id = _in_progress_run(client, ai_recruiter, ai_candidate)
+    for status in ("ANSWER_PROCESSING", "REPORT_PENDING", "INTERVIEW_READY"):
+        _set_run(run_id, status, 30)
+        assert interview_db.expire_idle_interview(run_id, 0) is None
+    _set_run(run_id, "INTERVIEW_IN_PROGRESS", 30)
+    assert interview_db.expire_idle_interview(run_id, 1) is None  # stale round
