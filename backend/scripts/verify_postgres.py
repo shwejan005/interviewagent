@@ -44,6 +44,11 @@ def _reset_probe_role(cur) -> None:
 
 def _verify_organization_rls(cur, probe_role: str, fixture: dict[str, int]) -> None:
     _set_probe_role(cur, probe_role)
+    # Session settings persist across checks. The notification checks leave a
+    # candidate user set, and a candidate legitimately sees their own application,
+    # so this check must run as an organization member with no user context.
+    cur.execute(CLEAR_CURRENT_USER_SQL)
+    cur.execute(CLEAR_WORKER_SQL)
     cur.execute(SET_CURRENT_ORG_SQL, (str(fixture["org_a"]),))
     cur.execute(
         "SELECT id FROM campaigns WHERE id IN (%s, %s) ORDER BY id",
